@@ -1,0 +1,6 @@
+{
+  "name": "Cadence",
+  "description": "Local-first Android audio-reading studio and Gemini study companion with offline neural TTS, word-level highlighting, tap-to-seek, and URL/PDF/Word ingestion.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">Cadence</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_skills">Skills</string>
+    <string name="nav_gemini">Gemini</string>
+    <string name="nav_engine">Voice</string>
+
+    <string name="quick_import_gemini">Gemini Portal</string>
+    <string name="quick_import_url">Web URL</string>
+    <string name="quick_import_paste">Paste Text</string>
+    <string name="quick_import_document">PDF / Word</string>
+
+    <string name="action_play">Play audio</string>
+    <string name="action_pause">Pause audio</string>
+    <string name="action_prev_sentence">Previous sentence</string>
+    <string name="action_next_sentence">Next sentence</string>
+    <string name="action_rewind_10">Rewind 10 seconds</string>
+    <string name="action_forward_10">Forward 10 seconds</string>
+    <string name="action_typography">Typography and reading comfort</string>
+    <string name="action_bookmark">Bookmark current sentence</string>
+    <string name="action_back">Navigate back</string>
+    <string name="action_capture_reader">Read in Cadence</string>
+    <string name="action_return_to_audio">Return to active audio</string>
+
+    <string name="voice_pack_title">Offline Studio Voice Pack</string>
+    <string name="voice_pack_subtitle">Download Kokoro-82M neural speech weights for studio-grade offline narration on your Galaxy S26.</string>
+    <string name="voice_pack_download">Download Voice Pack</string>
+    <string name="voice_pack_skip">Use Device Neural Voice for Now</string>
+
+    <string name="error_invalid_url">Enter a valid http:// or https:// web address.</string>
+    <string name="error_empty_text">Paste or enter some text before creating a study session.</string>
+    <string name="error_document_read">Unable to extract readable text from this file.</string>
+</resources>
