@@ -146,6 +146,7 @@ class KokoroOnnxEngine(private val voicePackManager: VoicePackManager) {
         speed: Float,
         accelerator: HardwareAccelerator
     ): FloatArray {
+        voicePackManager.loadLexiconIntoPhonemizer()
         val env = ortEnv ?: OrtEnvironment.getEnvironment().also { ortEnv = it }
         val session = ensureSession(tier, accelerator)
 

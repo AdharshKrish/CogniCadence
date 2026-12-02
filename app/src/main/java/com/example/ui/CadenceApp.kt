@@ -309,6 +309,7 @@ fun CadenceApp(viewModel: CadenceViewModel) {
                                     },
                                     onSelectKokoroVoice = { viewModel.selectKokoroVoice(it) },
                                     onSelectSystemVoice = { viewModel.selectSystemVoice(it) },
+                                    onDownloadDictionary = { viewModel.voicePackManager.downloadPhonemeDictionaryNow() },
                                     onCancelDownload = { viewModel.voicePackManager.cancelDownload() },
                                     onDeleteTier = { viewModel.voicePackManager.deleteTier(it) },
                                     onPreviewVoice = { viewModel.playbackController.previewVoiceSample() }

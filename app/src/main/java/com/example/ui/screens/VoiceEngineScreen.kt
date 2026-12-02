@@ -67,6 +67,7 @@ fun VoiceEngineScreen(
     onDownloadVoice: (KokoroVoiceSpec) -> Unit,
     onSelectKokoroVoice: (String) -> Unit,
     onSelectSystemVoice: (String) -> Unit,
+    onDownloadDictionary: () -> Unit,
     onCancelDownload: () -> Unit,
     onDeleteTier: (KokoroModelTier) -> Unit,
     onPreviewVoice: () -> Unit,
@@ -280,6 +281,57 @@ fun VoiceEngineScreen(
                                     Spacer(Modifier.width(4.dp))
                                     Text("Get")
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // Misaki Official Pronunciation Dictionary Status
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        1.dp,
+                        if (voicePackState.hasPhonemeDictionary) {
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
+                        } else {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+                        }
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (voicePackState.hasPhonemeDictionary) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = if (voicePackState.hasPhonemeDictionary) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Misaki Pronunciation Dictionary",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = if (voicePackState.hasPhonemeDictionary) {
+                                    "Installed offline (${if (voicePackState.dictionaryEntryCount > 0) "${voicePackState.dictionaryEntryCount / 1000}K+" else "100K+"} English words + tokenizer)"
+                                } else {
+                                    "Recommended (~5 MB) for studio-accurate Kokoro pronunciation"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (!voicePackState.hasPhonemeDictionary) {
+                            FilledTonalButton(
+                                onClick = onDownloadDictionary,
+                                enabled = !voicePackState.isDownloading,
+                                modifier = Modifier.testTag("download_misaki_dict_button")
+                            ) {
+                                Text("Install")
                             }
                         }
                     }

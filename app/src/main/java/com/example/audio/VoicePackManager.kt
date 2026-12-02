@@ -30,6 +30,8 @@ data class KokoroVoiceSpec(
 data class VoicePackState(
     val installedTiers: Set<KokoroModelTier> = emptySet(),
     val installedVoices: Set<String> = emptySet(),
+    val hasPhonemeDictionary: Boolean = false,
+    val dictionaryEntryCount: Int = 0,
     val isDownloading: Boolean = false,
     val activeDownloadLabel: String = "",
     val progressFraction: Float = 0f,
@@ -51,6 +53,17 @@ class VoicePackManager(context: Context) {
     companion object {
         private const val BASE_VOICE_URL =
             "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/"
+        private const val TOKENIZER_URL =
+            "https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/tokenizer.json"
+
+        private val US_GOLD_URLS = listOf(
+            "https://raw.githubusercontent.com/hexgrad/misaki/main/misaki/data/us_gold.json",
+            "https://huggingface.co/datasets/hexgrad/misaki/resolve/main/us_gold.json"
+        )
+        private val US_SILVER_URLS = listOf(
+            "https://raw.githubusercontent.com/hexgrad/misaki/main/misaki/data/us_silver.json",
+            "https://huggingface.co/datasets/hexgrad/misaki/resolve/main/us_silver.json"
+        )
 
         val CATALOG_VOICES: List<KokoroVoiceSpec> = listOf(
             KokoroVoiceSpec("af_heart", "Heart", "US Female", "Warm & Studio Natural (Top Rated)", "${BASE_VOICE_URL}af_heart.bin"),
@@ -64,6 +77,7 @@ class VoicePackManager(context: Context) {
 
     private val modelsDir: File = File(context.filesDir, "kokoro_models").apply { mkdirs() }
     private val voicesDir: File = File(modelsDir, "voices").apply { mkdirs() }
+    private val lexiconDir: File = File(modelsDir, "lexicon").apply { mkdirs() }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeJob: Job? = null
@@ -79,11 +93,25 @@ class VoicePackManager(context: Context) {
 
     init {
         refreshInstalledAssets()
+        scope.launch {
+            if (_state.value.hasPhonemeDictionary) {
+                loadLexiconIntoPhonemizer()
+            } else if (_state.value.hasAnyReadyModel) {
+                // Self-heal existing installations that downloaded Kokoro weights before Misaki lexicon support
+                ensurePhonemeAssetsInstalled()
+            }
+        }
     }
 
     fun getModelFile(tier: KokoroModelTier): File = File(modelsDir, tier.fileName)
 
     fun getVoiceFile(voiceId: String): File = File(voicesDir, "$voiceId.bin")
+
+    fun getTokenizerFile(): File = File(lexiconDir, "tokenizer.json")
+
+    fun getUsGoldFile(): File = File(lexiconDir, "us_gold.json")
+
+    fun getUsSilverFile(): File = File(lexiconDir, "us_silver.json")
 
     fun refreshInstalledAssets() {
         val tiers = KokoroModelTier.entries.filter { tier ->
@@ -96,14 +124,70 @@ class VoicePackManager(context: Context) {
             file.exists() && file.length() > 100_000L
         }.map { it.id }.toSet()
 
+        val hasDict = getUsGoldFile().exists() && getUsGoldFile().length() > 50_000L
+
         val totalBytes = (modelsDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L) +
-            (voicesDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L)
+            (voicesDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L) +
+            (lexiconDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L)
 
         _state.update {
             it.copy(
                 installedTiers = tiers,
                 installedVoices = voices,
+                hasPhonemeDictionary = hasDict,
+                dictionaryEntryCount = KokoroPhonemizer.loadedDictionarySize,
                 totalStorageUsedMb = totalBytes / (1024f * 1024f)
+            )
+        }
+    }
+
+    fun downloadPhonemeDictionaryNow(onComplete: () -> Unit = {}) {
+        if (_state.value.isDownloading) return
+        activeJob = scope.launch {
+            _state.update {
+                it.copy(isDownloading = true, errorMessage = null, progressFraction = 0f)
+            }
+            try {
+                downloadLexiconAssets()
+                loadLexiconIntoPhonemizer()
+                refreshInstalledAssets()
+                _state.update {
+                    it.copy(isDownloading = false, activeDownloadLabel = "", progressFraction = 1f)
+                }
+                onComplete()
+            } catch (_: CancellationException) {
+                _state.update { it.copy(isDownloading = false, activeDownloadLabel = "") }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        isDownloading = false,
+                        activeDownloadLabel = "",
+                        errorMessage = e.message ?: "Failed to download Misaki phoneme dictionary."
+                    )
+                }
+            }
+        }
+    }
+
+    private fun ensurePhonemeAssetsInstalled() {
+        if (_state.value.isDownloading) return
+        runCatching {
+            downloadLexiconAssets()
+            loadLexiconIntoPhonemizer()
+            refreshInstalledAssets()
+        }
+    }
+
+    fun loadLexiconIntoPhonemizer() {
+        KokoroPhonemizer.ensureAssetsLoaded(
+            tokenizerFile = getTokenizerFile().takeIf { it.exists() },
+            goldFile = getUsGoldFile().takeIf { it.exists() },
+            silverFile = getUsSilverFile().takeIf { it.exists() }
+        )
+        _state.update {
+            it.copy(
+                hasPhonemeDictionary = getUsGoldFile().exists() && getUsGoldFile().length() > 50_000L,
+                dictionaryEntryCount = KokoroPhonemizer.loadedDictionarySize
             )
         }
     }
@@ -135,6 +219,9 @@ class VoicePackManager(context: Context) {
                     )
                 }
 
+                // Install official Kokoro tokenizer.json + Misaki English Gold/Silver dictionaries (~5 MB)
+                downloadLexiconAssets()
+
                 for (voiceId in voiceIds) {
                     val spec = CATALOG_VOICES.firstOrNull { it.id == voiceId } ?: continue
                     val voiceFile = getVoiceFile(spec.id)
@@ -147,6 +234,7 @@ class VoicePackManager(context: Context) {
                     }
                 }
 
+                loadLexiconIntoPhonemizer()
                 refreshInstalledAssets()
                 _state.update {
                     it.copy(
@@ -173,6 +261,52 @@ class VoicePackManager(context: Context) {
                 }
             }
         }
+    }
+
+    private fun downloadLexiconAssets() {
+        val tokFile = getTokenizerFile()
+        if (!tokFile.exists() || tokFile.length() < 500L) {
+            downloadFileWithProgress(
+                url = TOKENIZER_URL,
+                destination = tokFile,
+                label = "Installing Kokoro tokenizer table..."
+            )
+        }
+
+        val goldFile = getUsGoldFile()
+        if (!goldFile.exists() || goldFile.length() < 50_000L) {
+            downloadWithMirrors(
+                urls = US_GOLD_URLS,
+                destination = goldFile,
+                label = "Installing Misaki US Gold dictionary..."
+            )
+        }
+
+        val silverFile = getUsSilverFile()
+        if (!silverFile.exists() || silverFile.length() < 50_000L) {
+            runCatching {
+                downloadWithMirrors(
+                    urls = US_SILVER_URLS,
+                    destination = silverFile,
+                    label = "Installing Misaki US Silver dictionary..."
+                )
+            }
+        }
+    }
+
+    private fun downloadWithMirrors(urls: List<String>, destination: File, label: String) {
+        var lastError: Exception? = null
+        for (url in urls) {
+            try {
+                downloadFileWithProgress(url, destination, label)
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IOException("Failed to download $label")
     }
 
     fun downloadSingleVoice(voiceSpec: KokoroVoiceSpec, onComplete: () -> Unit = {}) {
@@ -214,6 +348,7 @@ class VoicePackManager(context: Context) {
         cancelDownload()
         modelsDir.listFiles()?.forEach { if (it.isFile) it.delete() }
         voicesDir.listFiles()?.forEach { if (it.isFile) it.delete() }
+        lexiconDir.listFiles()?.forEach { if (it.isFile) it.delete() }
         refreshInstalledAssets()
     }
 
